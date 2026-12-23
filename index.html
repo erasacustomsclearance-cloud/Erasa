@@ -11,6 +11,7 @@
 <main>
 <section id="auth">
   <h1>خلّص شحنتك وتابعها من هاتفك</h1>
+
   <p>ارفع البوليصة ومستندات الشحنة، وتابع كل مرحلة حتى الإفراج.</p>
   <label>الاسم (للحساب الجديد)<input id="name"></label>
   <label>رقم الهاتف<input id="phone" type="tel" placeholder="مع مفتاح الدولة"></label>
@@ -66,7 +67,8 @@ $("form").onsubmit = async e => {
       if (error) throw error;
       paths.push(path);
     }
-    const {error} = await db.from("requests").insert({...Object.fromEntries(new FormData(e.target)), name:user.user_metadata.name, files:paths});
+    const {error} = await db.from(<a href="https://wa.me/218919990032" target="_blank" style="position:fixed;bottom:16px;left:16px;background:#0b7a3b;color:#fff;padding:12px 18px;border-radius:30px;text-decoration:none;font-weight:bold;z-index:99">تواصل عبر واتساب</a>
+      "requests").insert({...Object.fromEntries(new FormData(e.target)), name:user.user_metadata.name, files:paths});
     if (error) throw error;
     e.target.reset(); alert("تم إرسال طلبك"); load();
   } catch (err) { alert("لم يُرسل الطلب: " + err.message); }
