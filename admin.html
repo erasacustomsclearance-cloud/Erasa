@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>irasa | لوحة المدير</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><b>irasa</b><button class="alt" id="out" onclick="logout()" hidden>خروج</button></header>
+<main>
+<section id="auth">
+  <h1>دخول المدير</h1>
+  <label>رقم الهاتف<input id="phone" type="tel"></label>
+  <label>كلمة المرور<input id="pass" type="password"></label>
+  <button onclick="login()">دخول</button>
+</section>
+<div id="app" hidden>
+  <h2>الطلبات الواردة</h2>
+  <input id="q" placeholder="ابحث بالاسم أو الهاتف أو البوليصة" oninput="render()">
+  <select id="filter" onchange="render()"></select>
+  <button class="alt" onclick="load()">تحديث</button>
+  <div id="list"></div>
+</div>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="config.js"></script>
+<script src="app.js"></script>
+<script>
+const REPLIES = {
+  "استلام الطلب":"استلمنا طلبكم ومستنداتكم، وسنراجعها ونوافيكم بالمستجدات.",
+  "نقص مستندات":"نرجو تزويدنا بالمستندات الناقصة التالية: ",
+  "في الجمارك":"شحنتكم الآن قيد الإجراءات الجمركية، وسنبلغكم بأي جديد.",
+  "الرسوم والدفع":"صدرت قيمة الرسوم وهي: ____ ، نرجو السداد لاستكمال الإفراج.",
+  "الإفراج":"تم الإفراج عن شحنتكم. يرجى التنسيق معنا لموعد الاستلام."
+};
+let rows = [];
+const opts = (list, sel) => list.map(x=>`<option ${x===sel?'selected':''}>${x}</option>`).join("");
+$("filter").innerHTML = opts(["كل الحالات",...ALL]);
+function render(){
+  const q = $("q").value, s = $("filter").value;
+  $("list").innerHTML = rows.filter(r => (s==="كل الحالات"||r.status===s) && `${r.name} ${r.phone} ${r.bl}`.includes(q)).map(r=>`
+  <article><p><b>${esc(r.name)}</b>، الهاتف: <a href="https://wa.me/${esc(r.phone)}" target="_blank">${esc(r.phone)}</a></p>${card(r)}
+    <label>حالة الشحنة<select id="s${r.num}">${opts(ALL,r.status)}</select></label>
+    <label>رد جاهز<select onchange="$('t${r.num}').value=REPLIES[this.value]||''"><option>اختر رداً</option>${opts(Object.keys(REPLIES))}</select></label>
+    <label>نص الرد<textarea id="t${r.num}" rows="3">${esc(r.reply)}</textarea></label>
+    <button onclick="save(${r.num})">حفظ وإرسال للعميل</button></article>`).join("") || "<p>لا توجد طلبات مطابقة.</p>";
+}
+async function load(){
+  const {data,error} = await db.from("requests").select("*").order("num",{ascending:false});
+  if (error) return alert("تعذر تحميل الطلبات");
+  rows = data; render();
+}
+async function save(n){
+  const {error} = await db.from("requests").update({status:$("s"+n).value, reply:$("t"+n).value}).eq("num",n);
+  if (error) return alert("لم يتم الحفظ");
+  alert("تم الحفظ"); load();
+}
+db.auth.getSession().then(async ({data}) => {
+  if (!data.session) return;
+  $("out").hidden = false;
+  const {data:ok} = await db.rpc("is_admin");
+  if (!ok) return alert("هذا الحساب ليس حساب مدير. اضغط خروج ثم ادخل بحساب المدير.");
+  $("auth").hidden = true; $("app").hidden = false; load();
+});
+</script>
+</body></html>

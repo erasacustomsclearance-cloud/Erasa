@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>irasa للتخليص الجمركي</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><b>irasa</b><button class="alt" id="out" onclick="logout()" hidden>خروج</button></header>
+<main>
+<section id="auth">
+  <h1>خلّص شحنتك وتابعها من هاتفك</h1>
+  <p>ارفع البوليصة ومستندات الشحنة، وتابع كل مرحلة حتى الإفراج.</p>
+  <label>الاسم (للحساب الجديد)<input id="name"></label>
+  <label>رقم الهاتف<input id="phone" type="tel" placeholder="مع مفتاح الدولة"></label>
+  <label>كلمة المرور (6 أحرف على الأقل)<input id="pass" type="password"></label>
+  <button onclick="login()">دخول</button>
+  <button class="alt" onclick="signup()">إنشاء حساب جديد</button>
+</section>
+<div id="app" hidden>
+  <section>
+    <h2>طلب تخليص جديد</h2>
+    <form id="form">
+      <label>نوع البضاعة<input name="goods" required></label>
+      <label>رقم البوليصة<input name="bl" required></label>
+      <label>بلد المنشأ<input name="origin" required></label>
+      <label>طريقة الدفع<select name="payment"><option>تحويل بنكي</option><option>نقداً في المكتب</option><option>صك مصدق</option></select></label>
+      <label>ملف البوليصة<input id="bill" type="file" accept=".pdf,image/*" required></label>
+      <label>مستندات الشحنة (الفاتورة، قائمة التعبئة، شهادة المنشأ)<input id="docs" type="file" accept=".pdf,image/*" multiple required></label>
+      <label>ملاحظات<textarea name="notes"></textarea></label>
+      <button id="send">إرسال الطلب</button>
+    </form>
+  </section>
+  <h2>شحناتي</h2>
+  <button class="alt" onclick="load()">تحديث</button>
+  <div id="list"></div>
+</div>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="config.js"></script>
+<script src="app.js"></script>
+<script>
+let user;
+async function signup(){
+  if (!$("name").value || !$("phone").value) return alert("اكتب الاسم ورقم الهاتف");
+  const {error} = await db.auth.signUp({email: phoneEmail($("phone").value), password: $("pass").value, options:{data:{name:$("name").value}}});
+  if (error) return alert("تعذر إنشاء الحساب: " + error.message);
+  location.reload();
+}
+async function load(){
+  const {data,error} = await db.from("requests").select("*").eq("user_id", user.id).order("num",{ascending:false});
+  if (error) return alert("تعذر تحميل الطلبات");
+  $("list").innerHTML = data.map(r=>`<article>${card(r)}</article>`).join("") || "<p>لا توجد طلبات بعد. قدّم أول طلب من النموذج أعلاه.</p>";
+}
+$("form").onsubmit = async e => {
+  e.preventDefault();
+  const files = [$("bill").files[0], ...$("docs").files];
+  if (files.some(f => f.size > 10485760)) return alert("الحد الأقصى لكل ملف 10 ميغابايت");
+  $("send").disabled = true;
+  try {
+    const folder = user.id + "/" + crypto.randomUUID(), paths = [];
+    for (const [i,f] of files.entries()){
+      const path = `${folder}/${i}.${f.name.split(".").pop().replace(/[^a-z0-9]/gi,"")}`;
+      const {error} = await db.storage.from("docs").upload(path, f);
+      if (error) throw error;
+      paths.push(path);
+    }
+    const {error} = await db.from("requests").insert({...Object.fromEntries(new FormData(e.target)), name:user.user_metadata.name, files:paths});
+    if (error) throw error;
+    e.target.reset(); alert("تم إرسال طلبك"); load();
+  } catch (err) { alert("لم يُرسل الطلب: " + err.message); }
+  $("send").disabled = false;
+};
+db.auth.getSession().then(({data}) => {
+  if (!data.session) return;
+  user = data.session.user; $("auth").hidden = true; $("app").hidden = $("out").hidden = false; load();
+});
+</script>
+</body></html>
